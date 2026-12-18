@@ -166,8 +166,14 @@ public enum BuildTool {
         return GRADLE_MARKERS.stream().anyMatch(marker -> Files.exists(dir.resolve(marker)));
     }
 
+    /**
+     * Searches the wrapper only inside the build (module root up to its build root),
+     * so a gradlew planted in an unrelated ancestor directory is never executed.
+     */
     private static String gradleExecutable(Path moduleRoot) {
-        for (Path current = moduleRoot.toAbsolutePath(); current != null; current = current.getParent()) {
+        Path buildRoot = GRADLE.copyRoot(moduleRoot).toAbsolutePath();
+        for (Path current = moduleRoot.toAbsolutePath(); current != null && current.startsWith(buildRoot);
+             current = current.getParent()) {
             Path wrapper = current.resolve("gradlew");
             if (Files.isRegularFile(wrapper)) {
                 return wrapper.toString();
