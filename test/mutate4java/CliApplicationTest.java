@@ -529,6 +529,22 @@ class CliApplicationTest {
     }
 
     @Test
+    void findsNearestGradleBuildAsModuleRoot() throws Exception {
+        Files.writeString(tempDir.resolve("settings.gradle.kts"), "include(\"app\")");
+        Path moduleRoot = tempDir.resolve("app");
+        Path file = moduleRoot.resolve("src/main/java/demo/Sample.java");
+        Files.createDirectories(file.getParent());
+        Files.writeString(moduleRoot.resolve("build.gradle.kts"), "plugins { java }");
+        Files.writeString(file, originalSource());
+
+        Path resolved = application(new ByteArrayOutputStream(), new ByteArrayOutputStream(),
+                new StubExecutor(), new StubCoverageRunner(new CoverageReport(Set.of())))
+                .moduleRootFor(List.of(file));
+
+        assertEquals(moduleRoot, resolved);
+    }
+
+    @Test
     void keepsRelativeSourcePathWhenFileIsOutsideSrcTree() throws Exception {
         Path file = tempDir.resolve("demo/Sample.java");
         Files.createDirectories(file.getParent());

@@ -10,13 +10,13 @@ It also supports differential mutation through an embedded manifest comment at t
 
 For a requested Java source file, `mutate4java`:
 
-- runs the owning Maven module's tests with JaCoCo coverage enabled
+- runs the owning Maven or Gradle module's tests with JaCoCo coverage enabled
 - fails fast if the unmodified baseline is red
 - discovers supported mutation sites from the Java AST
 - fingerprints declaration scopes for differential mutation
 - filters out uncovered mutation sites using the JaCoCo XML report
 - applies each covered mutation
-- reruns `mvn test` for each mutant
+- reruns the module's tests (`mvn test` or `gradle test`) for each mutant
 - prints a differential diagnostics block before running workers
 - reports killed and survived mutants in source order
 - writes an embedded manifest footer after successful clean runs
@@ -114,11 +114,23 @@ java -jar target/mutate4java-0.1.0-SNAPSHOT.jar --help
 - `--scan` may not be combined with `--since-last-run`, `--mutate-all`, or `--reuse-coverage`.
 - `--since-last-run` may not be combined with `--mutate-all`.
 
+## Build Tools
+
+The module root is the nearest ancestor of the target file with `pom.xml` or a Gradle build file (`build.gradle[.kts]`, `settings.gradle[.kts]`). `pom.xml` wins when both exist.
+
+| | Maven | Gradle |
+|---|---|---|
+| Coverage | `mvn -q org.jacoco:jacoco-maven-plugin:0.8.12:prepare-agent test org.jacoco:jacoco-maven-plugin:0.8.12:report` | `<gradlew or gradle> -q --init-script <temp> test jacocoTestReport` |
+| JaCoCo XML | `target/site/jacoco/jacoco.xml` | `build/reports/jacoco/test/jacocoTestReport.xml` |
+| Mutant test run | `mvn test -DexcludeTags=no-mutate` | `<gradlew or gradle> --init-script <temp> test` |
+
+For Gradle, `gradlew` is searched upward from the module root (falls back to `gradle` on `PATH`), and the temporary init script applies the `jacoco` plugin, so the analyzed build needs no JaCoCo configuration.
+
 ## Coverage Filtering
 
 `mutate4java` generates JaCoCo coverage during the baseline run and uses line coverage to skip uncovered mutation sites.
 
-When `--reuse-coverage` is used, the tool skips the coverage refresh and reuses `target/site/jacoco/jacoco.xml` if it exists. The run prints a warning because covered/uncovered classification may be stale. If the report does not exist, the run continues without coverage filtering.
+When `--reuse-coverage` is used, the tool skips the coverage refresh and reuses `target/site/jacoco/jacoco.xml` (Maven) or `build/reports/jacoco/test/jacocoTestReport.xml` (Gradle) if it exists. The run prints a warning because covered/uncovered classification may be stale. If the report does not exist, the run continues without coverage filtering.
 
 When `--test-command` is used, the tool does not attempt to wrap that custom command in JaCoCo. In that mode, mutation sites are treated as covered.
 
@@ -132,20 +144,22 @@ If every discovered site is uncovered, no mutants are executed.
 
 ## Parallel Workers
 
-When `--max-workers` is greater than `1`, `mutate4java` creates isolated worker copies of the owning Maven module under:
+When `--max-workers` is greater than `1`, `mutate4java` creates isolated worker copies of the owning module under:
 
 ```text
-target/mutation-workers/run-<uuid>/worker-N/
+target/mutation-workers/run-<uuid>/worker-N/   # Maven
+build/mutation-workers/run-<uuid>/worker-N/    # Gradle
 ```
 
 Each worker:
 
-- owns its own copied module tree
+- owns its own copied module tree (for a Gradle subproject: the whole build root containing `settings.gradle[.kts]`)
 - mutates only files inside that private copy
-- runs `mvn test` inside its own workspace
+- runs the module's tests inside its own workspace
 - restores the mutated file before taking the next job
 
-This avoids collisions in source files, Maven `target/` output, Surefire artifacts, and JaCoCo output.
+This avoids collisions in source files, `target/`/`build/` output, test reports, and JaCoCo output.
+Gradle copies skip `.gradle/` and every `build/` directory next to a Gradle build file; copying a large multi-project build costs disk space and time per worker.
 
 ## Embedded Manifest
 
@@ -196,8 +210,11 @@ Scan: 2 mutation sites in src/main/java/demo/Flag.java
 The default test command is:
 
 ```text
-mvn test -DexcludeTags=no-mutate
+mvn test -DexcludeTags=no-mutate                     # Maven
+<gradlew or gradle> --init-script <temp> test        # Gradle
 ```
+
+For Gradle, the temporary init script adds `excludeTags 'no-mutate'` to every `Test` task that uses the JUnit Platform, because Gradle has no command-line switch for tag filters.
 
 That allows JUnit 5 tests tagged with `@Tag("no-mutate")` to be excluded from mutation baselines and mutant runs. This is useful for:
 
@@ -272,7 +289,7 @@ mvn -pl tools/mutate4java verify
 mvn -pl tools/mutate4java package
 ```
 
-`mvn test` runs the fast unit suite. `mvn verify` also runs the Maven-spawning integration tests that exercise coverage generation and real `mvn test` execution against temporary sample projects.
+`mvn test` runs the fast unit suite. `mvn verify` also runs the Maven-spawning integration tests that exercise coverage generation and real `mvn test` execution against temporary sample projects. `GradleBuildIT` runs a real `gradle` against temporary Gradle projects and is skipped when `gradle` is not on `PATH`.
 
 ## Workflow Recommendation
 

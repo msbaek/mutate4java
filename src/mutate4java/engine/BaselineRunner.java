@@ -65,7 +65,7 @@ final class BaselineRunner {
     }
 
     private void printReuseMessage(Path moduleRoot, boolean reportAvailable) {
-        Path reportPath = moduleRoot.resolve("target/site/jacoco/jacoco.xml");
+        Path reportPath = BuildTool.detect(moduleRoot).jacocoXml(moduleRoot);
         if (reportAvailable) {
             err.printf("Reusing existing coverage data from %s.%n", reportPath);
             err.println("Warning: coverage may be stale; covered/uncovered site classification may be inaccurate.");

@@ -26,7 +26,7 @@ final class ModuleRootFinder {
     Path find(Path file) {
         Path current = Files.isDirectory(file) ? file : file.getParent();
         while (current != null && current.startsWith(workspaceRoot)) {
-            if (Files.exists(current.resolve("pom.xml"))) {
+            if (BuildTool.isModuleRoot(current)) {
                 return current;
             }
             current = current.getParent();

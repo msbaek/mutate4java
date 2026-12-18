@@ -32,7 +32,7 @@ This specification does not define:
 
 - a stable machine-readable output format
 - support for whole-directory mutation
-- support for non-Maven builds
+- support for build tools other than Maven and Gradle
 - support for mutation of test sources
 
 ## 3. Terminology
@@ -41,7 +41,13 @@ This specification does not define:
   The single `.java` file passed on the command line.
 
 - `module root`
-  The nearest ancestor directory of the target file that contains `pom.xml`. If no such directory exists, the process working root is the module root.
+  The nearest ancestor directory of the target file that contains a build file (`pom.xml`, `build.gradle`, `build.gradle.kts`, `settings.gradle`, or `settings.gradle.kts`). If no such directory exists, the process working root is the module root.
+
+- `build tool`
+  Gradle when the module root contains a Gradle build file and no `pom.xml`; Maven otherwise.
+
+- `build root`
+  For Gradle, the nearest ancestor of the module root (inclusive) that contains `settings.gradle` or `settings.gradle.kts`; the module root when none exists. For Maven, the module root.
 
 - `mutation site`
   A concrete source replacement candidate discovered from the Java AST.
@@ -281,6 +287,14 @@ When `--test-command` is supplied:
 
 The default test command shall exclude JUnit 5 tag `no-mutate`.
 
+- Maven: `mvn test -DexcludeTags=no-mutate`
+- Gradle: `<gradlew or gradle> --init-script <temp> test`, run in the module root. The executable is the nearest `gradlew` found by walking upward from the module root, otherwise `gradle` on `PATH`. The init script adds `excludeTags 'no-mutate'` to every `Test` task that uses the JUnit Platform.
+
+### 10.1.1 Coverage Command
+
+- Maven: `mvn -q org.jacoco:jacoco-maven-plugin:0.8.12:prepare-agent test org.jacoco:jacoco-maven-plugin:0.8.12:report`; report at `target/site/jacoco/jacoco.xml`.
+- Gradle: `<gradlew or gradle> -q --init-script <temp> test jacocoTestReport`; the init script applies the `jacoco` plugin to every Java project and enables the XML report; report at `build/reports/jacoco/test/jacocoTestReport.xml`.
+
 ### 10.2 Baseline
 
 In normal mutation mode, the tool shall execute a baseline run before mutating.
@@ -308,7 +322,9 @@ When mutation execution is required, the tool may use isolated worker copies of 
 
 When `max-workers > 1`, the tool shall:
 
-- create worker-local copies of the module
+- create worker-local copies of the module under `<output>/mutation-workers/run-<uuid>/worker-N/` (`target/` for Maven, `build/` for Gradle)
+- for Gradle, copy the whole build root and run tests in the copied module directory, so subprojects keep their settings file, sibling projects, and shared build logic
+- skip build outputs while copying (`target/` of the module for Maven; `.gradle/` and every `build/` next to a Gradle build file for Gradle)
 - mutate only files inside each private copy
 - run tests inside each worker copy
 - restore the mutated file between jobs
@@ -316,8 +332,8 @@ When `max-workers > 1`, the tool shall:
 Workers shall be isolated so that:
 
 - source files do not collide
-- Maven output directories do not collide
-- Surefire artifacts do not collide
+- build output directories (`target/`, `build/`) do not collide
+- test report artifacts do not collide
 - JaCoCo artifacts do not collide
 
 ## 12. Timeout Behavior
@@ -390,7 +406,7 @@ The tool shall use these exit codes:
 The current implementation is not required to support:
 
 - directory-wide mutation
-- non-Maven project execution
+- build tools other than Maven and Gradle
 - persistent external manifest sidecars
 - mutation of tests
 - a stable JSON report format

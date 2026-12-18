@@ -11,12 +11,15 @@ import mutate4java.exec.*;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 final class CoverageCleaner {
 
-    void deleteStaleCoverage(Path directory, Path execFile) throws IOException {
-        deleteTreeIfPresent(directory);
-        deleteFileIfPresent(execFile);
+    void deleteStaleCoverage(List<Path> paths) throws IOException {
+        for (Path path : paths) {
+            deleteTreeIfPresent(path);
+            deleteFileIfPresent(path);
+        }
     }
 
     private void deleteTreeIfPresent(Path path) throws IOException {

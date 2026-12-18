@@ -13,12 +13,10 @@ import java.util.List;
 
 public final class ProcessTestCommandExecutor implements TestCommandExecutor {
 
-    private static final List<String> DEFAULT_COMMAND = List.of("mvn", "test", "-DexcludeTags=no-mutate");
-
     private final ProcessLauncher launcher;
     private final String commandText;
     public ProcessTestCommandExecutor() {
-        this(DEFAULT_COMMAND);
+        this(projectRoot -> ProcessTestCommandFactory.startProcess(projectRoot, defaultCommand(projectRoot)), null);
     }
     public ProcessTestCommandExecutor(List<String> command) {
         this(projectRoot -> ProcessTestCommandFactory.startProcess(projectRoot, command), null);
@@ -40,6 +38,12 @@ public final class ProcessTestCommandExecutor implements TestCommandExecutor {
         long start = System.nanoTime();
         Process process = launcher.start(projectRoot);
         return TimedProcessRun.finish(process, timeoutMillis, start);
+    }
+
+    private static List<String> defaultCommand(Path projectRoot) throws IOException {
+        BuildTool buildTool = BuildTool.detect(projectRoot);
+        Path initScript = buildTool == BuildTool.GRADLE ? GradleInitScripts.testScript() : null;
+        return buildTool.testCommand(projectRoot, initScript);
     }
 
     public interface ProcessLauncher {

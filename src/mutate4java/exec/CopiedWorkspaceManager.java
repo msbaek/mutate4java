@@ -23,7 +23,9 @@ public final class CopiedWorkspaceManager implements WorkspaceManager {
 
     @Override
     public WorkerWorkspaces createWorkerWorkspaces(Path moduleRoot, int workerCount) throws IOException {
-        Path workersBase = moduleRoot.resolve("target/mutation-workers");
+        BuildTool buildTool = BuildTool.detect(moduleRoot);
+        Path copyRoot = buildTool.copyRoot(moduleRoot);
+        Path workersBase = buildTool.outputDirectory(moduleRoot).resolve("mutation-workers");
         Files.createDirectories(workersBase);
         Path runRoot = workersBase.resolve("run-" + UUID.randomUUID());
         Files.createDirectories(runRoot);
@@ -31,8 +33,8 @@ public final class CopiedWorkspaceManager implements WorkspaceManager {
         List<Path> workerRoots = new ArrayList<>();
         for (int worker = 1; worker <= workerCount; worker++) {
             Path workerRoot = runRoot.resolve("worker-" + worker);
-            copier.copy(moduleRoot, workerRoot);
-            workerRoots.add(workerRoot);
+            copier.copy(copyRoot, workerRoot, dir -> buildTool.isBuildOutput(dir, copyRoot));
+            workerRoots.add(workerRoot.resolve(copyRoot.relativize(moduleRoot)));
         }
         return new WorkerWorkspaces(runRoot, List.copyOf(workerRoots));
     }

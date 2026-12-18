@@ -27,9 +27,8 @@ public class CoverageRunner {
     }
 
     public CoverageRun generateCoverage(Path projectRoot, boolean reuseCoverage) throws Exception {
-        Path jacocoDir = projectRoot.resolve("target/site/jacoco");
-        Path jacocoExec = projectRoot.resolve("target/jacoco.exec");
-        Path jacocoXml = jacocoDir.resolve("jacoco.xml");
+        BuildTool buildTool = BuildTool.detect(projectRoot);
+        Path jacocoXml = buildTool.jacocoXml(projectRoot);
         if (reuseCoverage) {
             if (Files.exists(jacocoXml)) {
                 return new CoverageRun(null,
@@ -39,14 +38,9 @@ public class CoverageRunner {
             }
             return new CoverageRun(null, new CoverageReport(Set.of()), true, false);
         }
-        cleaner.deleteStaleCoverage(jacocoDir, jacocoExec);
+        cleaner.deleteStaleCoverage(buildTool.staleCoverage(projectRoot));
 
-        CommandResult result = executor.run(List.of(
-                "mvn", "-q",
-                "org.jacoco:jacoco-maven-plugin:0.8.12:prepare-agent",
-                "test",
-                "org.jacoco:jacoco-maven-plugin:0.8.12:report"
-        ), projectRoot, COVERAGE_TIMEOUT_MILLIS);
+        CommandResult result = runCoverage(buildTool, projectRoot);
         CoverageReport report = result.exitCode() == 0
                 ? JacocoLineCoverageParser.parse(jacocoXml)
                 : new CoverageReport(Set.of());
@@ -56,6 +50,15 @@ public class CoverageRunner {
                 false,
                 result.exitCode() == 0 && Files.exists(jacocoXml)
         );
+    }
+
+    private CommandResult runCoverage(BuildTool buildTool, Path projectRoot) throws Exception {
+        Path initScript = GradleInitScripts.write("mutate4java-jacoco", BuildTool.GRADLE_COVERAGE_INIT_SCRIPT);
+        try {
+            return executor.run(buildTool.coverageCommand(projectRoot, initScript), projectRoot, COVERAGE_TIMEOUT_MILLIS);
+        } finally {
+            Files.deleteIfExists(initScript);
+        }
     }
 }
 

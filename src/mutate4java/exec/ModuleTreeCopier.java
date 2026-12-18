@@ -13,15 +13,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.function.Predicate;
 
 final class ModuleTreeCopier {
 
-    void copy(Path moduleRoot, Path workerRoot) throws IOException {
-        Path excludedRoot = moduleRoot.resolve("target").normalize();
+    void copy(Path moduleRoot, Path workerRoot, Predicate<Path> excluded) throws IOException {
         Files.walkFileTree(moduleRoot, new SimpleFileVisitor<>() {
             @Override
             public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
-                if (dir.normalize().startsWith(excludedRoot)) {
+                if (excluded.test(dir)) {
                     return FileVisitResult.SKIP_SUBTREE;
                 }
                 Files.createDirectories(workerRoot.resolve(moduleRoot.relativize(dir)));
